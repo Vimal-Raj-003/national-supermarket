@@ -4348,6 +4348,7 @@ if (fs.existsSync(DIST_DIR)) {
 }
 
 const PORT = Number(process.env.PORT || 4060)
-app.listen(PORT, '127.0.0.1', () => {
-  console.log(`[National Supermarket API] Running at http://127.0.0.1:${PORT}`)
+const HOST = process.env.HOST || '0.0.0.0'
+app.listen(PORT, HOST, () => {
+  console.log(`[National Supermarket API] Running at http://${HOST}:${PORT}`)
 })

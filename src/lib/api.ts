@@ -24,10 +24,12 @@ interface RequestOptions {
   body?: unknown
   token?: string | null
   isFormData?: boolean
+  timeoutMs?: number
+  signal?: AbortSignal
 }
 
 export async function apiRequest<T>(url: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, token, isFormData = false } = options
+  const { method = 'GET', body, token, isFormData = false, timeoutMs = 8000, signal } = options
   const headers: Record<string, string> = {}
 
   if (!isFormData && body !== undefined) {
@@ -37,21 +39,47 @@ export async function apiRequest<T>(url: string, options: RequestOptions = {}): 
     headers.Authorization = `Bearer ${token}`
   }
 
-  const response = await fetch(url, {
-    method,
-    headers,
-    body: isFormData
-      ? (body as FormData)
-      : body !== undefined
-        ? JSON.stringify(body)
-        : undefined,
-  })
-
-  const data = await response.json().catch(() => ({}))
-  if (!response.ok) {
-    throw new Error(data?.error || `Request failed with status ${response.status}`)
+  const controller = new AbortController()
+  const onParentAbort = () => controller.abort()
+  if (signal) {
+    if (signal.aborted) controller.abort()
+    else signal.addEventListener('abort', onParentAbort, { once: true })
   }
-  return data as T
+
+  const timeoutId =
+    timeoutMs > 0
+      ? window.setTimeout(() => {
+          controller.abort()
+        }, timeoutMs)
+      : null
+
+  try {
+    const response = await fetch(url, {
+      method,
+      headers,
+      signal: controller.signal,
+      body: isFormData
+        ? (body as FormData)
+        : body !== undefined
+          ? JSON.stringify(body)
+          : undefined,
+    })
+
+    const data = await response.json().catch(() => ({}))
+    if (!response.ok) {
+      throw new Error(data?.error || `Request failed with status ${response.status}`)
+    }
+    return data as T
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      if (signal?.aborted) throw err
+      throw new Error('Server took too long to respond. Please retry.')
+    }
+    throw err
+  } finally {
+    if (timeoutId !== null) window.clearTimeout(timeoutId)
+    if (signal) signal.removeEventListener('abort', onParentAbort)
+  }
 }
 
 export async function downloadAdminCsv(endpoint: string, filename: string) {

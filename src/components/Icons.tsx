@@ -1,6 +1,6 @@
 import React from 'react'
 
-// Architectural Black & White Luxury Monogram Crest for National Supermarket
+// Fresh Emerald Supermarket Cart & Sprout Crest for National Supermarket
 export function NangaiLogoMark({ size = 38 }: { size?: number }) {
   return (
     <svg
@@ -11,21 +11,51 @@ export function NangaiLogoMark({ size = 38 }: { size?: number }) {
       aria-hidden="true"
       className="nangai-capsule-svg"
     >
-      <rect x="2" y="2" width="60" height="60" rx="13" fill="#0A0A0A" />
+      <defs>
+        <linearGradient id="nsmEmeraldGrad" x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#22C55E" />
+          <stop offset="55%" stopColor="#15803D" />
+          <stop offset="100%" stopColor="#14532D" />
+        </linearGradient>
+      </defs>
+      <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#nsmEmeraldGrad)" />
       <rect
-        x="7.5"
-        y="7.5"
-        width="49"
-        height="49"
-        rx="9"
-        stroke="#B89352"
-        strokeWidth="1.25"
-        opacity="0.75"
+        x="6.5"
+        y="6.5"
+        width="51"
+        height="51"
+        rx="11.5"
+        stroke="#DCFCE7"
+        strokeWidth="1.2"
+        strokeOpacity="0.38"
+      />
+      {/* Fresh produce leaf rising out of the supermarket trolley */}
+      <path
+        d="M35.5 14.5C40.5 13.5 45 15.8 46.2 20.5C41.2 21.8 36.8 19.8 35.5 14.5Z"
+        fill="#BBF7D0"
       />
       <path
-        d="M21 44V20h3.6l14.8 18.2V20H43v24h-3.6L24.6 25.8V44H21Z"
-        fill="#FFFFFF"
+        d="M33.8 22.5C33.5 18.2 30.2 15.2 25.8 15.5C26.2 19.6 29.5 22.6 33.8 22.5Z"
+        fill="#FDE047"
       />
+      {/* Supermarket shopping trolley basket & handle */}
+      <path
+        d="M14.5 19.5H20.2L24.4 38.2C24.7 39.6 25.9 40.6 27.4 40.6H43.6C45 40.6 46.2 39.7 46.6 38.3L49.8 25.5H22.2"
+        stroke="#FFFFFF"
+        strokeWidth="3.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M27.5 30.5H44.5M29 35.5H42.8"
+        stroke="#DCFCE7"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeOpacity="0.85"
+      />
+      {/* Trolley wheels */}
+      <circle cx="28" cy="46.5" r="3.3" fill="#FFFFFF" />
+      <circle cx="42.5" cy="46.5" r="3.3" fill="#FFFFFF" />
     </svg>
   )
 }
@@ -74,16 +104,14 @@ export function BagIcon({ size = 19 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path
-        d="M5 8h14l-1.1 11.2a2 2 0 0 1-2 1.8H8.1a2 2 0 0 1-2-1.8L5 8Z"
+        d="M3 4h2.4l2.2 10.2a1.8 1.8 0 0 0 1.76 1.4h8.28a1.8 1.8 0 0 0 1.74-1.33L21.5 7H6.2"
         stroke="currentColor"
-        strokeWidth="1.8"
-      />
-      <path
-        d="M9 8V6a3 3 0 0 1 6 0v2"
-        stroke="currentColor"
-        strokeWidth="1.8"
+        strokeWidth="1.95"
         strokeLinecap="round"
+        strokeLinejoin="round"
       />
+      <circle cx="9.8" cy="19.5" r="1.6" fill="currentColor" />
+      <circle cx="17.4" cy="19.5" r="1.6" fill="currentColor" />
     </svg>
   )
 }
@@ -215,6 +243,20 @@ export function MicIcon({ size = 16 }: { size?: number }) {
         stroke="currentColor"
         strokeWidth="1.9"
         strokeLinecap="round"
+      />
+    </svg>
+  )
+}
+
+export function HeartIcon({ size = 14, filled = false }: { size?: number; filled?: boolean }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} aria-hidden="true">
+      <path
+        d="M12 20.4s-7.2-4.65-9.4-8.85C.95 8.4 2.4 4.8 5.8 4.2c1.95-.35 3.95.45 5.15 2.05L12 7.65l1.05-1.4c1.2-1.6 3.2-2.4 5.15-2.05 3.4.6 4.85 4.2 3.2 7.35C19.2 15.75 12 20.4 12 20.4Z"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
       />
     </svg>
   )

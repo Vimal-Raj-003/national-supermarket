@@ -53,11 +53,20 @@ interface StoreContextValue {
   toasts: ToastMessage[]
   notify: (text: string, tone?: 'success' | 'error' | 'info') => void
   dismissToast: (id: number) => void
+  globalSearch: string
+  setGlobalSearch: (val: string) => void
+  aiScannerOpen: boolean
+  setAiScannerOpen: (open: boolean) => void
+  offerSecondsLeft: number
+  likedIds: number[]
+  isLiked: (productId: number) => boolean
+  toggleLike: (product: Product) => void
 }
 
 const CART_STORAGE_KEY = 'vimscare_cart_v1'
 const THEME_STORAGE_KEY = 'vimscare_theme'
 const SESSION_STORAGE_KEY = 'vimscare_session_id'
+const WISHLIST_STORAGE_KEY = 'nsm_wishlist_ids_v1'
 
 function getOrCreateSessionId(): string {
   const existing = localStorage.getItem(SESSION_STORAGE_KEY)
@@ -74,7 +83,53 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [customer, setCustomer] = useState<CustomerUser | null>(null)
   const [customerLoading, setCustomerLoading] = useState<boolean>(true)
   const [isCartOpen, setIsCartOpen] = useState<boolean>(false)
+  const [globalSearch, setGlobalSearch] = useState<string>('')
+  const [aiScannerOpen, setAiScannerOpen] = useState<boolean>(false)
+  const [likedIds, setLikedIds] = useState<number[]>(() => {
+    try {
+      const raw = localStorage.getItem(WISHLIST_STORAGE_KEY)
+      if (!raw) return []
+      const parsed = JSON.parse(raw)
+      return Array.isArray(parsed)
+        ? parsed.filter((id): id is number => typeof id === 'number' && Number.isFinite(id))
+        : []
+    } catch {
+      return []
+    }
+  })
+  const [offerSecondsLeft, setOfferSecondsLeft] = useState<number>(() => {
+    const defaultDuration = 8 * 3600 + 14 * 60 + 36
+    try {
+      const saved = Number(sessionStorage.getItem('nsm_offer_ends_at_v2') || 0)
+      if (saved > Date.now() + 10000) {
+        return Math.max(1, Math.floor((saved - Date.now()) / 1000))
+      }
+      const nextEnd = Date.now() + defaultDuration * 1000
+      sessionStorage.setItem('nsm_offer_ends_at_v2', String(nextEnd))
+      return defaultDuration
+    } catch {
+      return defaultDuration
+    }
+  })
   const [toasts, setToasts] = useState<ToastMessage[]>([])
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setOfferSecondsLeft((prev) => {
+        if (prev <= 1) {
+          const next = 8 * 3600 + 14 * 60 + 36
+          try {
+            sessionStorage.setItem('nsm_offer_ends_at_v2', String(Date.now() + next * 1000))
+          } catch {
+            // ignore
+          }
+          return next
+        }
+        return prev - 1
+      })
+    }, 1000)
+    return () => window.clearInterval(id)
+  }, [])
   const [flyingTokens, setFlyingTokens] = useState<FlyingBasketToken[]>([])
   const [basketPulse, setBasketPulse] = useState<number>(0)
   const [conveyorActive, setConveyorActive] = useState<boolean>(false)
@@ -167,45 +222,68 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   // Keep localStorage cart items synced with live Excel / Admin stock & price updates
   const reconcileCartWithCatalog = useCallback(() => {
-    void apiRequest<{ products: Product[] }>('/api/products')
-      .then((data) => {
-        const byId = new Map(data.products.map((p) => [p.id, p]))
-        setCart((prev) => {
-          if (prev.length === 0) return prev
-          let changed = false
-          const next: CartItem[] = []
-          for (const entry of prev) {
-            const fresh = byId.get(entry.product.id)
-            if (!fresh || fresh.stock <= 0) {
-              changed = true
-              continue
+    setCart((prev) => {
+      if (prev.length === 0) return prev
+      void apiRequest<{ products: Product[] }>('/api/products', { timeoutMs: 7000 })
+        .then((data) => {
+          const byId = new Map(data.products.map((p) => [p.id, p]))
+          setCart((latest) => {
+            if (latest.length === 0) return latest
+            let changed = false
+            const next: CartItem[] = []
+            for (const entry of latest) {
+              const fresh = byId.get(entry.product.id)
+              if (!fresh || fresh.stock <= 0) {
+                changed = true
+                continue
+              }
+              const clampedQty = Math.min(entry.quantity, fresh.stock)
+              if (
+                clampedQty !== entry.quantity ||
+                fresh.price !== entry.product.price ||
+                fresh.stock !== entry.product.stock ||
+                fresh.name !== entry.product.name ||
+                fresh.imageUrl !== entry.product.imageUrl
+              ) {
+                changed = true
+              }
+              next.push({ product: fresh, quantity: clampedQty })
             }
-            const clampedQty = Math.min(entry.quantity, fresh.stock)
-            if (
-              clampedQty !== entry.quantity ||
-              fresh.price !== entry.product.price ||
-              fresh.stock !== entry.product.stock ||
-              fresh.name !== entry.product.name ||
-              fresh.imageUrl !== entry.product.imageUrl
-            ) {
-              changed = true
-            }
-            next.push({ product: fresh, quantity: clampedQty })
-          }
-          return changed ? next : prev
+            return changed ? next : latest
+          })
         })
-      })
-      .catch(() => {})
+        .catch(() => {})
+      return prev
+    })
   }, [])
 
   useEffect(() => {
     reconcileCartWithCatalog()
     let es: EventSource | null = null
+    let lastVer = 0
     try {
       es = new EventSource('/api/catalog/events')
-      es.onmessage = () => {
-        reconcileCartWithCatalog()
-        void refreshSiteConfig()
+      es.onmessage = (ev) => {
+        try {
+          const payload = JSON.parse(ev.data) as {
+            version?: number
+            source?: string
+            message?: string
+          }
+          const nextVer = Number(payload.version || 0)
+          if (lastVer === 0) {
+            lastVer = nextVer
+            return
+          }
+          if (nextVer > lastVer) {
+            lastVer = nextVer
+            window.dispatchEvent(new CustomEvent('sm-catalog-updated', { detail: payload }))
+            reconcileCartWithCatalog()
+            void refreshSiteConfig()
+          }
+        } catch {
+          // Ignore malformed keepalive frames
+        }
       }
     } catch {
       // Handled by page pollers
@@ -496,6 +574,35 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setCart([])
   }, [])
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(WISHLIST_STORAGE_KEY, JSON.stringify(likedIds))
+    } catch {
+      // ignore storage errors
+    }
+  }, [likedIds])
+
+  const isLiked = useCallback(
+    (productId: number) => likedIds.includes(productId),
+    [likedIds],
+  )
+
+  const toggleLike = useCallback(
+    (product: Product) => {
+      const exists = likedIds.includes(product.id)
+      setLikedIds((prev) =>
+        exists ? prev.filter((id) => id !== product.id) : prev.includes(product.id) ? prev : [product.id, ...prev],
+      )
+      notify(
+        exists
+          ? `Removed ${product.name} from Liked`
+          : `Saved ${product.name} to Liked`,
+        exists ? 'info' : 'success',
+      )
+    },
+    [likedIds, notify],
+  )
+
   const getQuantityInCart = useCallback(
     (productId: number) => {
       const found = cart.find((item) => item.product.id === productId)
@@ -558,6 +665,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       toasts,
       notify,
       dismissToast,
+      globalSearch,
+      setGlobalSearch,
+      aiScannerOpen,
+      setAiScannerOpen,
+      offerSecondsLeft,
+      likedIds,
+      isLiked,
+      toggleLike,
     }),
     [
       sessionId,
@@ -590,6 +705,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       toasts,
       notify,
       dismissToast,
+      globalSearch,
+      aiScannerOpen,
+      offerSecondsLeft,
+      likedIds,
+      isLiked,
+      toggleLike,
     ],
   )
 

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { AiPrescriptionScannerModal } from '../components/AiPrescriptionScannerModal'
-import { CloseIcon, InfoCircleIcon, UploadTrayIcon } from '../components/Icons'
+import { BagIcon, CloseIcon, HeartIcon, UploadTrayIcon } from '../components/Icons'
 import { NangaiStoreShowcase } from '../components/NangaiStoreShowcase'
 import { PharmacyHero } from '../components/PharmacyHero'
 import { QuickPrescriptionModal } from '../components/QuickPrescriptionModal'
@@ -88,6 +88,8 @@ interface ShelfCardProps {
   showDiscountBadges: boolean
   showBuyNowButton: boolean
   prescriptionBadgeLabel: string
+  liked?: boolean
+  onToggleLike?: (p: Product) => void
   onAdd: (p: Product, el: HTMLElement | null) => void
   onBuyNow: (p: Product, el: HTMLElement | null) => void
   onChangeQty: (id: number, qty: number, p: Product, el: HTMLElement | null) => void
@@ -103,6 +105,8 @@ function ShelfProductCard({
   showDiscountBadges,
   showBuyNowButton,
   prescriptionBadgeLabel,
+  liked,
+  onToggleLike,
   onAdd,
   onBuyNow,
   onChangeQty,
@@ -134,12 +138,16 @@ function ShelfProductCard({
 
         <button
           type="button"
-          className="sm-card-info-btn"
-          onClick={() => onOpenDetails(product)}
-          aria-label={`Details for ${product.name}`}
-          title="Product Details"
+          className={`sm-card-heart-btn ${liked ? 'is-liked' : ''}`}
+          onClick={(e) => {
+            e.stopPropagation()
+            onToggleLike?.(product)
+          }}
+          aria-label={liked ? `Remove ${product.name} from liked` : `Like ${product.name}`}
+          aria-pressed={Boolean(liked)}
+          title={liked ? 'Liked' : 'Like product'}
         >
-          <InfoCircleIcon size={14} />
+          <HeartIcon size={13} filled={Boolean(liked)} />
         </button>
 
         {product.isExpired ? (
@@ -228,7 +236,8 @@ function ShelfProductCard({
                 className="sm-add-btn"
                 onClick={(e) => onAdd(product, e.currentTarget)}
               >
-                ADD
+                <BagIcon size={13} />
+                <span>Add</span>
               </button>
             )}
           </div>
@@ -238,36 +247,104 @@ function ShelfProductCard({
   )
 }
 
+const CATALOG_SNAPSHOT_KEY = 'nsm_catalog_snapshot_v1'
+
+function readCatalogSnapshot(): { products: Product[]; categories: CategorySummary[] } | null {
+  try {
+    const raw = sessionStorage.getItem(CATALOG_SNAPSHOT_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as { products?: Product[]; categories?: CategorySummary[] }
+    if (!Array.isArray(parsed.products) || parsed.products.length === 0) return null
+    return {
+      products: parsed.products,
+      categories: Array.isArray(parsed.categories) ? parsed.categories : [],
+    }
+  } catch {
+    return null
+  }
+}
+
 export function StorefrontPage() {
   const {
     addToCart,
     getQuantityInCart,
     setCartQuantity,
     openCart,
+    cartCount,
     customer,
     siteConfig,
     attachedPrescription,
     setAttachedPrescription,
     notify,
+    globalSearch: search,
+    setGlobalSearch: setSearch,
+    aiScannerOpen: aiRxOpen,
+    setAiScannerOpen: setAiRxOpen,
+    offerSecondsLeft,
+    likedIds,
+    toggleLike,
   } = useStore()
+  const offerHours = String(Math.floor(offerSecondsLeft / 3600)).padStart(2, '0')
+  const offerMins = String(Math.floor((offerSecondsLeft % 3600) / 60)).padStart(2, '0')
+  const offerSecs = String(offerSecondsLeft % 60).padStart(2, '0')
   const navigate = useNavigate()
-  const [searchParams, setSearchParams] = useSearchParams()
+  const location = useLocation()
+  const [searchParams] = useSearchParams()
   const urlSection = searchParams.get('section') || 'All'
 
-  const [products, setProducts] = useState<Product[]>([])
-  const [allCatalog, setAllCatalog] = useState<Product[]>([])
+  const initialSnapshot = useMemo(() => readCatalogSnapshot(), [])
+  const [products, setProducts] = useState<Product[]>(() => initialSnapshot?.products ?? [])
+  const [allCatalog, setAllCatalog] = useState<Product[]>(() => initialSnapshot?.products ?? [])
   const [heroBannerUrl, setHeroBannerUrl] = useState<string>(NANGAI_BRAND.defaultHeroPhoto)
-  const [categories, setCategories] = useState<CategorySummary[]>([])
-  const [loading, setLoading] = useState<boolean>(true)
+  const [categories, setCategories] = useState<CategorySummary[]>(
+    () => initialSnapshot?.categories ?? [],
+  )
+  const [loading, setLoading] = useState<boolean>(() => !initialSnapshot)
   const [error, setError] = useState<string>('')
 
-  const [search, setSearch] = useState<string>('')
   const [selectedCategory, setSelectedCategory] = useState<string>(urlSection)
+
+  const visibleProducts = useMemo(
+    () =>
+      selectedCategory === 'Liked'
+        ? products.filter((p) => likedIds.includes(p.id))
+        : products,
+    [likedIds, products, selectedCategory],
+  )
   const [sortBy, setSortBy] = useState<string>('featured')
+  const dispensaryRef = useRef<HTMLElement | null>(null)
+  const scrollRafRef = useRef<number>(0)
+
+  const scrollToCatalog = useCallback((preferredBehavior?: ScrollBehavior) => {
+    if (scrollRafRef.current) {
+      window.cancelAnimationFrame(scrollRafRef.current)
+    }
+    scrollRafRef.current = window.requestAnimationFrame(() => {
+      scrollRafRef.current = window.requestAnimationFrame(() => {
+        const el = dispensaryRef.current || document.getElementById('dispensary')
+        if (!el) return
+        const headerEl = document.querySelector('.site-header')
+        const headerH = headerEl ? headerEl.getBoundingClientRect().height : 108
+        const targetTop = Math.max(0, el.getBoundingClientRect().top + window.scrollY - headerH + 2)
+        const behavior: ScrollBehavior =
+          preferredBehavior ?? (window.scrollY < 180 ? 'smooth' : 'auto')
+        window.scrollTo({ top: targetTop, behavior })
+      })
+    })
+  }, [])
 
   useEffect(() => {
     setSelectedCategory(urlSection)
-  }, [urlSection])
+    if (urlSection !== 'All' || location.hash === '#dispensary') {
+      scrollToCatalog()
+    }
+  }, [urlSection, location.hash, scrollToCatalog])
+
+  useEffect(() => {
+    const onJump = () => scrollToCatalog('smooth')
+    window.addEventListener('sm-jump-catalog', onJump)
+    return () => window.removeEventListener('sm-jump-catalog', onJump)
+  }, [scrollToCatalog])
 
   // Track customer search queries in visitor session & activity stream
   useEffect(() => {
@@ -294,55 +371,115 @@ export function StorefrontPage() {
 
   const handleSelectCategory = useCallback(
     (cat: string) => {
-      setSelectedCategory(cat)
-      if (!cat || cat === 'All') {
-        setSearchParams({}, { replace: false })
+      const nextCat = !cat || cat === 'All' ? 'All' : cat
+      const behavior: ScrollBehavior = window.scrollY < 180 ? 'smooth' : 'auto'
+      setSelectedCategory(nextCat)
+      if (nextCat === 'All') {
+        navigate('/#dispensary', { replace: false })
       } else {
-        setSearchParams({ section: cat }, { replace: false })
+        navigate(`/?section=${encodeURIComponent(nextCat)}#dispensary`, { replace: false })
       }
-      window.scrollTo({ top: 0, behavior: 'smooth' })
+      scrollToCatalog(behavior)
     },
-    [setSearchParams],
+    [navigate, scrollToCatalog],
   )
   const [activeProductModal, setActiveProductModal] = useState<Product | null>(null)
   const [uploadingModalRx, setUploadingModalRx] = useState<boolean>(false)
   const [quickRxOpen, setQuickRxOpen] = useState<boolean>(false)
-  const [aiRxOpen, setAiRxOpen] = useState<boolean>(false)
   const [rollPaused, setRollPaused] = useState<boolean>(false)
 
   const searchInputRef = useRef<HTMLInputElement | null>(null)
   const modalCardRef = useRef<HTMLDivElement | null>(null)
   const rollTrackRef = useRef<HTMLDivElement | null>(null)
   const catalogVersionRef = useRef<number>(0)
+  const fetchAbortRef = useRef<AbortController | null>(null)
+  const hasLoadedOnceRef = useRef<boolean>(Boolean(initialSnapshot))
 
   const fetchProducts = useCallback(
-    async (silent = false) => {
-      if (!silent) setLoading(true)
+    async (silent = false, retryAttempt = 0) => {
+      if (fetchAbortRef.current) {
+        fetchAbortRef.current.abort()
+      }
+      const controller = new AbortController()
+      fetchAbortRef.current = controller
+
+      if (!silent && !hasLoadedOnceRef.current) {
+        setLoading(true)
+      }
       setError('')
       try {
         const params = new URLSearchParams()
         if (search.trim()) params.set('search', search.trim())
-        if (selectedCategory !== 'All') params.set('category', selectedCategory)
+        if (
+          selectedCategory !== 'All' &&
+          selectedCategory !== 'Offers' &&
+          selectedCategory !== 'Liked'
+        ) {
+          params.set('category', selectedCategory)
+        }
         params.set('sort', sortBy)
 
         const data = await apiRequest<{
           products: Product[]
           categories: CategorySummary[]
           heroBannerUrl?: string
-        }>(`/api/products?${params.toString()}`)
+        }>(`/api/products?${params.toString()}`, {
+          timeoutMs: 6500,
+          signal: controller.signal,
+        })
 
-        setProducts(data.products)
-        if (!search.trim() && selectedCategory === 'All') {
+        if (controller.signal.aborted) return
+
+        const nextProducts =
+          selectedCategory === 'Offers'
+            ? [...data.products]
+                .filter((p) => p.stock > 0 && !p.isExpired && p.mrp > p.price)
+                .sort((a, b) => (b.mrp - b.price) / b.mrp - (a.mrp - a.price) / a.mrp)
+            : data.products
+
+        hasLoadedOnceRef.current = true
+        setProducts(nextProducts)
+        if (
+          !search.trim() &&
+          (selectedCategory === 'All' ||
+            selectedCategory === 'Offers' ||
+            selectedCategory === 'Liked')
+        ) {
           setAllCatalog(data.products)
+          if (selectedCategory === 'All' && sortBy === 'featured' && data.products.length > 0) {
+            try {
+              sessionStorage.setItem(
+                CATALOG_SNAPSHOT_KEY,
+                JSON.stringify({ products: data.products, categories: data.categories }),
+              )
+            } catch {
+              // ignore storage quota errors
+            }
+          }
         }
         setCategories(data.categories)
         setHeroBannerUrl(data.heroBannerUrl ?? '')
+        setLoading(false)
       } catch (err) {
-        if (!silent) {
-          setError(err instanceof Error ? err.message : 'Unable to load medicines.')
+        if (controller.signal.aborted && err instanceof DOMException && err.name === 'AbortError') {
+          return
         }
+        if (retryAttempt < 2) {
+          window.setTimeout(() => {
+            if (!controller.signal.aborted) {
+              void fetchProducts(silent, retryAttempt + 1)
+            }
+          }, 700)
+          return
+        }
+        if (!silent && !hasLoadedOnceRef.current) {
+          setError(err instanceof Error ? err.message : 'Unable to load groceries.')
+        }
+        setLoading(false)
       } finally {
-        if (!silent) setLoading(false)
+        if (fetchAbortRef.current === controller) {
+          fetchAbortRef.current = null
+        }
       }
     },
     [search, selectedCategory, sortBy],
@@ -351,45 +488,38 @@ export function StorefrontPage() {
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void fetchProducts(false)
-    }, 80)
-    return () => window.clearTimeout(timer)
+    }, 30)
+    return () => {
+      window.clearTimeout(timer)
+      if (fetchAbortRef.current) {
+        fetchAbortRef.current.abort()
+        fetchAbortRef.current = null
+      }
+    }
   }, [fetchProducts])
 
-  // Real-time Live Trigger from Excel / Google Sheets / Super Admin via SSE + 3s version check
+  // Real-time Live Trigger from Excel / Google Sheets via shared StoreContext SSE + lightweight 12s poll
   useEffect(() => {
-    let eventSource: EventSource | null = null
-    try {
-      eventSource = new EventSource('/api/catalog/events')
-      eventSource.onmessage = (ev) => {
-        try {
-          const payload = JSON.parse(ev.data) as {
-            version?: number
-            source?: string
-            message?: string
-          }
-          const nextVer = Number(payload.version || 0)
-          if (catalogVersionRef.current === 0) {
-            catalogVersionRef.current = nextVer
-            return
-          }
-          if (nextVer > catalogVersionRef.current) {
-            catalogVersionRef.current = nextVer
-            void fetchProducts(true)
-            if (payload.source === 'excel' || payload.source === 'google_sheet') {
-              notify(payload.message || 'Supermarket catalog updated live from spreadsheet', 'info')
-            }
-          }
-        } catch {
-          // Ignore keepalive frames
+    const onCatalogUpdated = (ev: Event) => {
+      const payload = (ev as CustomEvent<{ version?: number; source?: string; message?: string }>)
+        .detail
+      const nextVer = Number(payload?.version || 0)
+      if (nextVer > catalogVersionRef.current) {
+        catalogVersionRef.current = nextVer
+        void fetchProducts(true)
+        if (payload?.source === 'excel' || payload?.source === 'google_sheet') {
+          notify(payload.message || 'Supermarket catalog updated live from spreadsheet', 'info')
         }
       }
-    } catch {
-      // Fallback polling below
     }
+    window.addEventListener('sm-catalog-updated', onCatalogUpdated)
 
     const pollTimer = window.setInterval(async () => {
+      if (document.hidden) return
       try {
-        const res = await apiRequest<{ version: number }>('/api/catalog/version')
+        const res = await apiRequest<{ version: number }>('/api/catalog/version', {
+          timeoutMs: 4000,
+        })
         if (catalogVersionRef.current === 0) {
           catalogVersionRef.current = res.version
         } else if (res.version > catalogVersionRef.current) {
@@ -399,10 +529,10 @@ export function StorefrontPage() {
       } catch {
         // Ignore transient network errors
       }
-    }, 3000)
+    }, 12000)
 
     return () => {
-      if (eventSource) eventSource.close()
+      window.removeEventListener('sm-catalog-updated', onCatalogUpdated)
       window.clearInterval(pollTimer)
     }
   }, [fetchProducts, notify])
@@ -529,6 +659,13 @@ export function StorefrontPage() {
     [products],
   )
   const rollingShowcase = useMemo(() => inStockProducts.slice(0, 12), [inStockProducts])
+  const flashDeals = useMemo(
+    () =>
+      [...catalogPool]
+        .filter((p) => p.stock > 0 && !p.isExpired && p.mrp > p.price)
+        .sort((a, b) => (b.mrp - b.price) / b.mrp - (a.mrp - a.price) / a.mrp),
+    [catalogPool],
+  )
 
   const sectionGroups = useMemo(() => {
     const byCat = new Map<string, Product[]>()
@@ -634,9 +771,6 @@ export function StorefrontPage() {
             <div className="sm-section-head">
               <div>
                 <h2>Shop by Department</h2>
-                <p className="sm-section-sub">
-                  Curated daily aisles across fresh produce, heritage grains &amp; pantry essentials
-                </p>
               </div>
             </div>
 
@@ -667,10 +801,10 @@ export function StorefrontPage() {
                 onClick={() => handleSelectCategory('Fruits & Vegetables')}
               >
                 <div className="sm-deal-copy">
-                  <span className="sm-deal-tag">Morning Harvest · 0% GST</span>
-                  <h3>Fresh Produce</h3>
+                  <span className="sm-deal-tag">Farm Fresh · 0% GST</span>
+                  <h3>Fruits &amp; Veg</h3>
                   <p>Country tomatoes, red onions, Ooty potatoes &amp; Shimla apples</p>
-                  <span className="sm-deal-cta">Explore Produce</span>
+                  <span className="sm-deal-cta">Shop Fresh</span>
                 </div>
                 <img src="/images/products/prod-apples.jpg" alt="Fresh Fruits" />
               </button>
@@ -782,8 +916,69 @@ export function StorefrontPage() {
         </section>
       )}
 
+      {/* Daily Flash Deals Strip Matching Reference Timer Layout (Keeps Existing Store Theme) */}
+      {!search.trim() && selectedCategory === 'All' && flashDeals.length > 0 && (
+        <section className="sm-daily-flash-section" aria-label="Daily Flash Deals">
+          <div className="container">
+            <div className="sm-daily-flash-head">
+              <div className="sm-daily-flash-title-wrap">
+                <h2>
+                  <span className="sm-flash-bolt" aria-hidden="true">⚡</span> Daily Flash Deals
+                </h2>
+                <div className="sm-flash-clock-boxes" aria-label="Offer countdown timer">
+                  <div className="sm-flash-box">
+                    <strong>{offerHours}</strong>
+                    <span>Hours</span>
+                  </div>
+                  <span className="sm-flash-colon" aria-hidden="true">:</span>
+                  <div className="sm-flash-box">
+                    <strong>{offerMins}</strong>
+                    <span>Mins</span>
+                  </div>
+                  <span className="sm-flash-colon" aria-hidden="true">:</span>
+                  <div className="sm-flash-box">
+                    <strong>{offerSecs}</strong>
+                    <span>Secs</span>
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className="sm-flash-view-all"
+                onClick={() => handleSelectCategory('Offers')}
+              >
+                View All
+              </button>
+            </div>
+
+            <div className="shelf-grid">
+              {flashDeals.slice(0, 5).map((product, idx) => (
+                <ShelfProductCard
+                  key={`flash-${product.id}`}
+                  product={product}
+                  index={idx}
+                  qtyInCart={getQuantityInCart(product.id)}
+                  hasSubstitute={findSameSaltSubstitutes(product, catalogPool).length > 0}
+                  hasPrescriptionUploaded={Boolean(attachedPrescription)}
+                  showDiscountBadges={siteConfig.showDiscountBadges}
+                  showBuyNowButton={false}
+                  prescriptionBadgeLabel={siteConfig.prescriptionBadgeLabel}
+                  liked={likedIds.includes(product.id)}
+                  onToggleLike={toggleLike}
+                  onAdd={handleAddWithFlight}
+                  onBuyNow={handleBuyWithFlight}
+                  onChangeQty={handleStepperChange}
+                  onOpenDetails={handleOpenProductDetails}
+                />
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* Main Section-by-Section Pharmacy Dispensary */}
-      <section id="dispensary" className="catalog-section">
+      <section id="dispensary" ref={dispensaryRef} className="catalog-section">
         <div className="container">
           {(selectedCategory !== 'All' || search.trim() !== '') && (
             <nav className="section-breadcrumb-bar" aria-label="Breadcrumb">
@@ -826,6 +1021,25 @@ export function StorefrontPage() {
                 onClick={() => handleSelectCategory('All')}
               >
                 All Sections ({allCatalog.length || products.length})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={selectedCategory === 'Offers'}
+                className={`cat-pill ${selectedCategory === 'Offers' ? 'active' : ''}`}
+                onClick={() => handleSelectCategory('Offers')}
+              >
+                Daily Flash Deals
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={selectedCategory === 'Liked'}
+                className={`cat-pill cat-pill-liked ${selectedCategory === 'Liked' ? 'active' : ''}`}
+                onClick={() => handleSelectCategory('Liked')}
+              >
+                <HeartIcon size={13} filled={selectedCategory === 'Liked' || likedIds.length > 0} />
+                <span>Liked{likedIds.length > 0 ? ` (${likedIds.length})` : ''}</span>
               </button>
               {STORE_DEPARTMENT_SECTIONS.map((sec) => {
                 const countObj = categories.find((c) => c.name === sec.key)
@@ -880,9 +1094,9 @@ export function StorefrontPage() {
                 </div>
               ))}
             </div>
-          ) : products.length === 0 ? (
+          ) : visibleProducts.length === 0 ? (
             <div className="empty-state-box">
-              <h3>No matching products</h3>
+              <h3>{selectedCategory === 'Liked' ? 'No liked products yet' : 'No matching products'}</h3>
               <div className="button-pair centered-pair">
                 <button
                   type="button"
@@ -940,6 +1154,8 @@ export function StorefrontPage() {
                         showDiscountBadges={siteConfig.showDiscountBadges}
                         showBuyNowButton={siteConfig.showBuyNowButton}
                         prescriptionBadgeLabel={siteConfig.prescriptionBadgeLabel}
+                        liked={likedIds.includes(product.id)}
+                        onToggleLike={toggleLike}
                         onAdd={handleAddWithFlight}
                         onBuyNow={handleBuyWithFlight}
                         onChangeQty={handleStepperChange}
@@ -954,15 +1170,55 @@ export function StorefrontPage() {
             <section className="department-shelf-block">
               <div className="department-shelf-header">
                 <div className="department-title-group">
-                  <div className="department-title-row">
-                    <h2>{search.trim() ? `Results for "${search.trim()}"` : selectedCategory}</h2>
-                    <span className="dept-count-chip">{products.length} items</span>
-                  </div>
+                  {selectedCategory === 'Offers' ? (
+                    <div className="sm-daily-flash-title-wrap">
+                      <h2 style={{ margin: 0 }}>
+                        <span className="sm-flash-bolt" aria-hidden="true">⚡</span> Daily Flash Deals
+                      </h2>
+                      <div className="sm-flash-clock-boxes" aria-label="Offer countdown timer">
+                        <div className="sm-flash-box">
+                          <strong>{offerHours}</strong>
+                          <span>Hours</span>
+                        </div>
+                        <span className="sm-flash-colon" aria-hidden="true">:</span>
+                        <div className="sm-flash-box">
+                          <strong>{offerMins}</strong>
+                          <span>Mins</span>
+                        </div>
+                        <span className="sm-flash-colon" aria-hidden="true">:</span>
+                        <div className="sm-flash-box">
+                          <strong>{offerSecs}</strong>
+                          <span>Secs</span>
+                        </div>
+                      </div>
+                      <span className="dept-count-chip">{visibleProducts.length} items</span>
+                    </div>
+                  ) : (
+                    <div className="department-title-row">
+                      <h2>
+                        {search.trim()
+                          ? `Results for "${search.trim()}"`
+                          : selectedCategory === 'Liked'
+                            ? 'Liked Products'
+                            : selectedCategory}
+                      </h2>
+                      <span className="dept-count-chip">{visibleProducts.length} items</span>
+                    </div>
+                  )}
                 </div>
+                {selectedCategory === 'Offers' && cartCount > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => navigate('/checkout')}
+                  >
+                    Checkout ({cartCount}) &rarr;
+                  </button>
+                )}
               </div>
 
               <div className="shelf-grid">
-                {products.map((product, idx) => (
+                {visibleProducts.map((product, idx) => (
                   <ShelfProductCard
                     key={product.id}
                     product={product}
@@ -973,6 +1229,8 @@ export function StorefrontPage() {
                     showDiscountBadges={siteConfig.showDiscountBadges}
                     showBuyNowButton={siteConfig.showBuyNowButton}
                     prescriptionBadgeLabel={siteConfig.prescriptionBadgeLabel}
+                    liked={likedIds.includes(product.id)}
+                    onToggleLike={toggleLike}
                     onAdd={handleAddWithFlight}
                     onBuyNow={handleBuyWithFlight}
                     onChangeQty={handleStepperChange}

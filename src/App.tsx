@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react'
-import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { CartDrawer } from './components/CartDrawer'
 import { Footer } from './components/Footer'
 import { CloseIcon } from './components/Icons'
@@ -13,7 +13,6 @@ import { DoctorsPage } from './pages/DoctorsPage'
 import { OrdersPage } from './pages/OrdersPage'
 import { PublicBillGuidePage } from './pages/PublicBillGuidePage'
 import { StorefrontPage } from './pages/StorefrontPage'
-import { SuperAdminPage } from './pages/SuperAdminPage'
 
 function ScrollAndHashManager() {
   const { pathname, hash } = useLocation()
@@ -131,7 +130,7 @@ export function App() {
               </CustomerLayout>
             }
           />
-          <Route path="/super-admin" element={<SuperAdminPage />} />
+          <Route path="/super-admin" element={<Navigate to="/" replace />} />
         </Routes>
       </StoreProvider>
     </BrowserRouter>
