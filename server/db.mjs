@@ -963,46 +963,54 @@ const SUPERMARKET_SEED_PRODUCTS = [
 ]
 
 const SKU_PRODUCT_IMAGE_MAP = {
-  'SM-FV-101': '/images/products/prod-tomatoes.jpg',
-  'SM-FV-102': '/images/products/prod-onions.jpg',
-  'SM-FV-103': '/images/products/prod-potatoes.jpg',
-  'SM-FV-104': '/images/products/prod-apples.jpg',
-  'SM-FV-105': '/images/products/prod-bananas.jpg',
-  'SM-GR-201': '/images/products/prod-ponni-rice.jpg',
-  'SM-GR-202': '/images/products/prod-basmati-rice.jpg',
-  'SM-GR-203': '/images/products/prod-wheat-atta.jpg',
-  'SM-GR-204': '/images/products/prod-toor-dal.jpg',
-  'SM-GR-205': '/images/products/prod-urad-dal.jpg',
-  'SM-OM-301': '/images/products/prod-sunflower-oil.jpg',
-  'SM-OM-302': '/images/products/prod-gingelly-oil.jpg',
-  'SM-OM-303': '/images/products/prod-sambar-powder.jpg',
-  'SM-OM-304': '/images/products/prod-turmeric-powder.jpg',
-  'SM-OM-305': '/images/products/prod-cow-ghee.jpg',
-  'SM-DB-401': '/images/products/prod-fresh-milk.jpg',
-  'SM-DB-402': '/images/products/prod-fresh-curd.jpg',
-  'SM-DB-403': '/images/products/prod-salted-butter.jpg',
-  'SM-DB-404': '/images/products/prod-paneer.jpg',
-  'SM-DB-405': '/images/products/prod-wheat-bread.jpg',
-  'SM-SB-501': '/images/products/prod-filter-coffee.jpg',
-  'SM-SB-502': '/images/products/prod-dust-tea.jpg',
-  'SM-SB-503': '/images/products/prod-cashew-cookies.jpg',
-  'SM-SB-504': '/images/products/prod-madras-mixture.jpg',
-  'SM-SB-505': '/images/products/prod-mango-drink.jpg',
-  'SM-HC-601': '/images/products/prod-detergent-liquid.jpg',
-  'SM-HC-602': '/images/products/prod-dishwash-gel.jpg',
-  'SM-HC-603': '/images/products/prod-floor-cleaner.jpg',
-  'SM-HC-604': '/images/products/prod-toilet-cleaner.jpg',
-  'SM-PB-701': '/images/products/prod-sandal-soap.jpg',
-  'SM-PB-702': '/images/products/prod-toothpaste.jpg',
-  'SM-PB-703': '/images/products/prod-shampoo.jpg',
-  'SM-PB-704': '/images/products/prod-baby-diapers.jpg',
-  'SM-IF-801': '/images/products/prod-masala-noodles.jpg',
-  'SM-IF-802': '/images/products/prod-idli-batter.jpg',
-  'SM-IF-803': '/images/products/prod-rolled-oats.jpg',
-  'SM-IF-804': '/images/products/prod-pure-honey.jpg',
+  'SM-FV-101': '/images/products/prod-tomatoes.webp',
+  'SM-FV-102': '/images/products/prod-onions.webp',
+  'SM-FV-103': '/images/products/prod-potatoes.webp',
+  'SM-FV-104': '/images/products/prod-apples.webp',
+  'SM-FV-105': '/images/products/prod-bananas.webp',
+  'SM-GR-201': '/images/products/prod-ponni-rice.webp',
+  'SM-GR-202': '/images/products/prod-basmati-rice.webp',
+  'SM-GR-203': '/images/products/prod-wheat-atta.webp',
+  'SM-GR-204': '/images/products/prod-toor-dal.webp',
+  'SM-GR-205': '/images/products/prod-urad-dal.webp',
+  'SM-OM-301': '/images/products/prod-sunflower-oil.webp',
+  'SM-OM-302': '/images/products/prod-gingelly-oil.webp',
+  'SM-OM-303': '/images/products/prod-sambar-powder.webp',
+  'SM-OM-304': '/images/products/prod-turmeric-powder.webp',
+  'SM-OM-305': '/images/products/prod-cow-ghee.webp',
+  'SM-DB-401': '/images/products/prod-fresh-milk.webp',
+  'SM-DB-402': '/images/products/prod-fresh-curd.webp',
+  'SM-DB-403': '/images/products/prod-salted-butter.webp',
+  'SM-DB-404': '/images/products/prod-paneer.webp',
+  'SM-DB-405': '/images/products/prod-wheat-bread.webp',
+  'SM-SB-501': '/images/products/prod-filter-coffee.webp',
+  'SM-SB-502': '/images/products/prod-dust-tea.webp',
+  'SM-SB-503': '/images/products/prod-cashew-cookies.webp',
+  'SM-SB-504': '/images/products/prod-madras-mixture.webp',
+  'SM-SB-505': '/images/products/prod-mango-drink.webp',
+  'SM-HC-601': '/images/products/prod-detergent-liquid.webp',
+  'SM-HC-602': '/images/products/prod-dishwash-gel.webp',
+  'SM-HC-603': '/images/products/prod-floor-cleaner.webp',
+  'SM-HC-604': '/images/products/prod-toilet-cleaner.webp',
+  'SM-PB-701': '/images/products/prod-sandal-soap.webp',
+  'SM-PB-702': '/images/products/prod-toothpaste.webp',
+  'SM-PB-703': '/images/products/prod-shampoo.webp',
+  'SM-PB-704': '/images/products/prod-baby-diapers.webp',
+  'SM-IF-801': '/images/products/prod-masala-noodles.webp',
+  'SM-IF-802': '/images/products/prod-idli-batter.webp',
+  'SM-IF-803': '/images/products/prod-rolled-oats.webp',
+  'SM-IF-804': '/images/products/prod-pure-honey.webp',
 }
 
 export function seedInitialCatalogIfEmpty() {
+  // Migrate any legacy .jpg/.png image URLs in existing SQLite DBs to lightweight .webp
+  db.prepare(
+    `UPDATE products SET image_url = REPLACE(image_url, '.jpg', '.webp') WHERE image_url LIKE '/images/%.jpg'`,
+  ).run()
+  db.prepare(
+    `UPDATE settings SET value = REPLACE(value, '.jpg', '.webp') WHERE value LIKE '%/images/studio/%.jpg%'`,
+  ).run()
+
   const row = db.prepare('SELECT COUNT(*) AS count FROM products').get()
   if (row && Number(row.count) > 0) {
     // Ensure existing seeded products have their real studio product photos attached
@@ -1135,7 +1143,10 @@ export function mapProductRow(row) {
     manufacturer: row.manufacturer,
     prescriptionRequired: Boolean(row.prescription_required),
     featured: Boolean(row.featured),
-    imageUrl: row.image_url || `/api/products/${row.id}/pack-art.svg`,
+    imageUrl:
+      typeof row.image_url === 'string' && row.image_url.startsWith('/images/')
+        ? row.image_url.replace(/\.(jpe?g|png)$/i, '.webp')
+        : row.image_url || `/api/products/${row.id}/pack-art.svg`,
     hasCustomImage: Boolean(row.image_url),
     description: row.description,
     usageNotes: row.usage_notes,

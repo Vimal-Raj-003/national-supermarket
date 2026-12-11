@@ -69,14 +69,14 @@ function findSameSaltSubstitutes(
 }
 
 const AISLE_TILE_IMAGE_MAP: Record<string, string> = {
-  'Fruits & Vegetables': '/images/products/prod-tomatoes.jpg',
-  'Rice, Atta & Grains': '/images/products/prod-ponni-rice.jpg',
-  'Cooking Oils & Masala': '/images/products/prod-sunflower-oil.jpg',
-  'Dairy, Bread & Eggs': '/images/products/prod-fresh-milk.jpg',
-  'Snacks & Beverages': '/images/products/prod-filter-coffee.jpg',
-  'Household & Cleaning': '/images/products/prod-detergent-liquid.jpg',
-  'Personal & Baby Care': '/images/products/prod-sandal-soap.jpg',
-  'Instant Food & Bakery': '/images/products/prod-masala-noodles.jpg',
+  'Fruits & Vegetables': '/images/products/prod-tomatoes.webp',
+  'Rice, Atta & Grains': '/images/products/prod-ponni-rice.webp',
+  'Cooking Oils & Masala': '/images/products/prod-sunflower-oil.webp',
+  'Dairy, Bread & Eggs': '/images/products/prod-fresh-milk.webp',
+  'Snacks & Beverages': '/images/products/prod-filter-coffee.webp',
+  'Household & Cleaning': '/images/products/prod-detergent-liquid.webp',
+  'Personal & Baby Care': '/images/products/prod-sandal-soap.webp',
+  'Instant Food & Bakery': '/images/products/prod-masala-noodles.webp',
 }
 
 interface ShelfCardProps {
@@ -133,7 +133,19 @@ function ShelfProductCard({
           onClick={() => onOpenDetails(product)}
           aria-label={`View ${product.name}`}
         >
-          <img src={product.imageUrl} alt={product.name} className="sm-card-img" loading="lazy" />
+          <img
+            src={product.imageUrl || '/images/placeholder-product.svg'}
+            alt={product.name}
+            className="sm-card-img"
+            loading={index < 10 ? 'eager' : 'lazy'}
+            decoding="async"
+            fetchPriority={index < 5 ? 'high' : 'auto'}
+            onError={(e) => {
+              if (!e.currentTarget.src.endsWith('/images/placeholder-product.svg')) {
+                e.currentTarget.src = '/images/placeholder-product.svg'
+              }
+            }}
+          />
         </button>
 
         <button
@@ -247,7 +259,7 @@ function ShelfProductCard({
   )
 }
 
-const CATALOG_SNAPSHOT_KEY = 'nsm_catalog_snapshot_v1'
+const CATALOG_SNAPSHOT_KEY = 'nsm_catalog_snapshot_v2'
 
 function readCatalogSnapshot(): { products: Product[]; categories: CategorySummary[] } | null {
   try {
@@ -784,9 +796,10 @@ export function StorefrontPage() {
                 >
                   <div className="sm-aisle-tile-img-wrap">
                     <img
-                      src={AISLE_TILE_IMAGE_MAP[sec.key] || '/images/products/prod-tomatoes.jpg'}
+                      src={AISLE_TILE_IMAGE_MAP[sec.key] || '/images/products/prod-tomatoes.webp'}
                       alt={sec.navLabel}
                       loading="eager"
+                      decoding="async"
                     />
                   </div>
                   <strong className="sm-aisle-tile-title">{sec.navLabel}</strong>
@@ -806,7 +819,7 @@ export function StorefrontPage() {
                   <p>Country tomatoes, red onions, Ooty potatoes &amp; Shimla apples</p>
                   <span className="sm-deal-cta">Shop Fresh</span>
                 </div>
-                <img src="/images/products/prod-apples.jpg" alt="Fresh Fruits" />
+                <img src="/images/products/prod-apples.webp" alt="Fresh Fruits" decoding="async" />
               </button>
 
               <button
@@ -820,7 +833,7 @@ export function StorefrontPage() {
                   <p>Aged Ponni rice, Basmati, Chakki Atta &amp; unpolished dals</p>
                   <span className="sm-deal-cta">Explore Staples</span>
                 </div>
-                <img src="/images/products/prod-ponni-rice.jpg" alt="Monthly Rice and Dal" />
+                <img src="/images/products/prod-ponni-rice.webp" alt="Monthly Rice and Dal" decoding="async" />
               </button>
 
               <button
@@ -834,7 +847,7 @@ export function StorefrontPage() {
                   <p>Upload a handwritten grocery slip photo to fill your cart instantly</p>
                   <span className="sm-deal-cta">Open Scanner</span>
                 </div>
-                <img src="/images/products/prod-sunflower-oil.jpg" alt="AI List Scanner" />
+                <img src="/images/products/prod-sunflower-oil.webp" alt="AI List Scanner" decoding="async" />
               </button>
             </div>
           </div>
@@ -891,7 +904,17 @@ export function StorefrontPage() {
                       onClick={() => handleOpenProductDetails(item)}
                       aria-label={`Inspect ${item.name}`}
                     >
-                      <img src={item.imageUrl} alt={item.name} loading="lazy" />
+                      <img
+                        src={item.imageUrl || '/images/placeholder-product.svg'}
+                        alt={item.name}
+                        loading="lazy"
+                        decoding="async"
+                        onError={(e) => {
+                          if (!e.currentTarget.src.endsWith('/images/placeholder-product.svg')) {
+                            e.currentTarget.src = '/images/placeholder-product.svg'
+                          }
+                        }}
+                      />
                     </button>
                     <div className="roll-med-body">
                       <strong className="roll-med-name">{item.name}</strong>
@@ -1280,7 +1303,16 @@ export function StorefrontPage() {
 
             <div className="modal-product-grid">
               <div className="modal-product-img-wrap">
-                <img src={activeProductModal.imageUrl} alt={activeProductModal.name} />
+                <img
+                  src={activeProductModal.imageUrl || '/images/placeholder-product.svg'}
+                  alt={activeProductModal.name}
+                  decoding="async"
+                  onError={(e) => {
+                    if (!e.currentTarget.src.endsWith('/images/placeholder-product.svg')) {
+                      e.currentTarget.src = '/images/placeholder-product.svg'
+                    }
+                  }}
+                />
               </div>
               <div className="modal-product-details">
                 <span className="med-category-caption">{activeProductModal.category}</span>

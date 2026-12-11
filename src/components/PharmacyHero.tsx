@@ -216,11 +216,12 @@ export function PharmacyHero({ onSelectSection }: PharmacyHeroProps) {
 
         <div className="sm-hc-media-col">
           <img
-            src="/images/studio/hero-sub-1-4k.png"
+            src="/images/studio/hero-sub-1-4k.webp"
             alt="Smiling shopper holding fresh vegetables paper grocery bag"
             className="sm-hc-subject-img"
             loading="eager"
             decoding="sync"
+            fetchPriority={isClone ? 'auto' : 'high'}
           />
         </div>
       </div>
@@ -283,7 +284,7 @@ export function PharmacyHero({ onSelectSection }: PharmacyHeroProps) {
 
                 <div className="sm-hc-media-col">
                   <img
-                    src="/images/studio/hero-sub-3-4k.png"
+                    src="/images/studio/hero-sub-3-4k.webp"
                     alt="Fresh fruits and vegetables rising from grocery paper bag"
                     className="sm-hc-subject-img"
                     loading="eager"
@@ -376,7 +377,7 @@ export function PharmacyHero({ onSelectSection }: PharmacyHeroProps) {
 
                 <div className="sm-hc-media-col">
                   <img
-                    src="/images/studio/hero-sub-2-4k.png"
+                    src="/images/studio/hero-sub-2-4k.webp"
                     alt="Delivery specialist holding fresh groceries box"
                     className="sm-hc-subject-img"
                     loading="eager"

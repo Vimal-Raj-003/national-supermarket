@@ -33,25 +33,25 @@ export const NANGAI_BRAND = {
   aiShowcaseSlides: [
     {
       id: 'ai-produce',
-      src: '/images/studio/ai-supermarket-produce.jpg',
+      src: '/images/studio/ai-supermarket-produce.webp',
       title: 'Farm-Fresh Fruits, Vegetables & Daily Greens Aisle',
       focusPos: 'center center',
     },
     {
       id: 'ai-aisle',
-      src: '/images/studio/ai-supermarket-aisle.jpg',
+      src: '/images/studio/ai-supermarket-aisle.webp',
       title: 'Organized Rice, Pulses, Cooking Oils & Masala Aisle',
       focusPos: 'center center',
     },
     {
       id: 'ai-dairy',
-      src: '/images/studio/ai-supermarket-dairy.jpg',
+      src: '/images/studio/ai-supermarket-dairy.webp',
       title: 'Chilled Dairy, Fresh Bakery & Beverages Counter',
       focusPos: 'center center',
     },
     {
       id: 'ai-checkout',
-      src: '/images/studio/ai-supermarket-checkout.jpg',
+      src: '/images/studio/ai-supermarket-checkout.webp',
       title: 'Express POS Billing Counter & Same-Day Home Delivery',
       focusPos: 'center center',
     },

@@ -4339,8 +4339,33 @@ app.patch('/api/admin/sos/:id', requireSuperAdminAuth, (req, res) => {
   res.json({ sos: mapSosRow(updated) })
 })
 
+// Seamless .jpg/.png -> .webp fallback for optimized image assets + aggressive HTTP caching
+app.use('/images', (req, res, next) => {
+  res.setHeader('Cache-Control', 'public, max-age=604800')
+  if (/\.(jpe?g|png)$/i.test(req.path)) {
+    const webpRel = req.path.replace(/\.(jpe?g|png)$/i, '.webp')
+    const prodFile = path.join(DIST_DIR, 'images', webpRel)
+    const pubFile = path.join(ROOT_DIR, 'public', 'images', webpRel)
+    const target = fs.existsSync(prodFile) ? prodFile : fs.existsSync(pubFile) ? pubFile : ''
+    if (target) {
+      res.type('image/webp')
+      return res.sendFile(target)
+    }
+  }
+  return next()
+})
+
 if (fs.existsSync(DIST_DIR)) {
-  app.use(express.static(DIST_DIR))
+  app.use(
+    express.static(DIST_DIR, {
+      maxAge: '7d',
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith('.html')) {
+          res.setHeader('Cache-Control', 'no-cache')
+        }
+      },
+    }),
+  )
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api') || req.path.startsWith('/uploads')) return next()
     res.sendFile(path.join(DIST_DIR, 'index.html'))
